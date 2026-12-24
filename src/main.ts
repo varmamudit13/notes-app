@@ -1,9 +1,11 @@
 import { db, type Note, type Reminder } from './db';
+import { adminGateAccepts } from './auth/admin-gate';
 import './style.css';
 
 type View = 'notes' | 'reminders';
 type AuthState = 'signed-out' | 'admin' | 'entra';
-const app = document.querySelector<HTMLDivElement>('#app')!;
+const app = document.querySelector<HTMLDivElement>('#app') ?? document.body.appendChild(document.createElement('div'));
+app.id = 'app';
 let notes: Note[] = [];
 let reminders: Reminder[] = [];
 let view: View = 'notes';
@@ -77,7 +79,7 @@ function renderSignIn(): void {
   app.querySelector<HTMLFormElement>('#sign-in-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
-    if (isAdminCredentials(String(form.get('username') ?? ''), String(form.get('password') ?? ''))) {
+    if (adminGateAccepts({ username: String(form.get('username') ?? ''), password: String(form.get('password') ?? '') })) {
       authState = 'admin';
       toast('Signed in as admin.');
       render();
@@ -153,17 +155,29 @@ function bindEvents(): void {
   });
 }
 
-function isAdminCredentials(username: string, password: string): boolean {
-  return username === 'admin' && password === 'admin';
+function signInAsAdmin(): void {
+  authState = 'admin';
+  render();
 }
+
+function signOut(): void {
+  authState = 'signed-out';
+  selectedNoteId = null;
+  render();
+  toast('Signed out.');
+}
+
+Object.assign(window, {
+  __authTest: {
+    signInAsAdmin,
+    signOut,
+  },
+});
 
 function handleAction(button: HTMLButtonElement): void {
   const { action, id, noteId } = button.dataset;
   if (action === 'sign-out') {
-    authState = 'signed-out';
-    selectedNoteId = null;
-    toast('Signed out.');
-    render();
+    signOut();
     return;
   }
   if (action === 'new-note') openNoteEditor();
