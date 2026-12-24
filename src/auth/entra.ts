@@ -10,6 +10,28 @@ const redirectUri = new URL(import.meta.env.BASE_URL, window.location.origin).to
 
 export const entraConfigured = Boolean(clientId && tenantId);
 
+function randomBase64Url(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function getEntraAuthorizationUrl(): string {
+  const query = new URLSearchParams({
+    client_id: clientId ?? 'entra-not-configured',
+    response_type: 'code',
+    redirect_uri: redirectUri,
+    response_mode: 'query',
+    scope: 'openid profile email',
+    state: randomBase64Url(),
+    nonce: randomBase64Url(),
+    code_challenge: randomBase64Url(),
+    code_challenge_method: 'S256',
+  });
+  return `https://login.microsoftonline.com/${encodeURIComponent(tenantId || 'common')}/oauth2/v2.0/authorize?${query}`;
+}
+
 let client: PublicClientApplication | undefined;
 
 function getClient(): PublicClientApplication {

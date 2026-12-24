@@ -1,6 +1,6 @@
 import { db, type Note, type Reminder } from './db';
 import { adminGateAccepts } from './auth/admin-gate';
-import { entraConfigured, initializeEntra, signInWithEntra, signOutFromEntra } from './auth/entra';
+import { entraConfigured, getEntraAuthorizationUrl, initializeEntra, signInWithEntra, signOutFromEntra } from './auth/entra';
 import './style.css';
 
 type View = 'notes' | 'reminders';
@@ -77,7 +77,7 @@ function render(): void {
 }
 
 function renderSignIn(): void {
-  app.innerHTML = `<main class="sign-in-shell"><section class="sign-in-card"><div class="brand sign-in-brand"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></div><h1>Sign in</h1><p>Use your Microsoft work or school account, or the demo admin login.</p><form id="sign-in-form" class="sign-in-form"><label><span>Username</span><input name="username" autocomplete="username" placeholder="admin" required></label><label><span>Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label><div class="sign-in-actions"><button class="primary-button" type="submit">Sign in</button><button class="secondary-button" type="button" data-action="entra-sign-in">${entraConfigured ? 'Continue with Microsoft Entra' : 'Microsoft Entra sign-in (configure first)'}</button></div></form><p class="auth-disclaimer">This demo gate only controls app access; notes remain stored on this device and are not protected by sign-in.</p></section></main><div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>`;
+  app.innerHTML = `<main class="sign-in-shell"><section class="sign-in-card"><div class="brand sign-in-brand"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></div><h1>Sign in</h1><p>Use your Microsoft work or school account, or the demo admin login.</p><form id="sign-in-form" class="sign-in-form"><label><span>Username</span><input name="username" autocomplete="username" placeholder="admin" required></label><label><span>Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label><div class="sign-in-actions"><button class="primary-button" type="submit">Sign in</button><a class="secondary-button" href="${getEntraAuthorizationUrl()}" data-action="entra-sign-in">${entraConfigured ? 'Sign in with Microsoft' : 'Sign in with Microsoft (configure first)'}</a></div></form><p class="auth-disclaimer">This demo gate only controls app access; notes remain stored on this device and are not protected by sign-in.</p></section></main><div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>`;
   app.querySelector<HTMLFormElement>('#sign-in-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
@@ -89,7 +89,8 @@ function renderSignIn(): void {
     }
     toast('Invalid username or password.');
   });
-  app.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')?.addEventListener('click', async () => {
+  app.querySelector<HTMLAnchorElement>('[data-action="entra-sign-in"]')?.addEventListener('click', async (event) => {
+    event.preventDefault();
     try {
       await signInWithEntra();
     } catch (error) {
