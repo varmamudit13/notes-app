@@ -1,0 +1,10 @@
+name: Microsoft sign-in is configured and people can sign out
+part: Sign-in
+type: regression
+steps:
+  - Open the sign-in screen
+  - Check that Microsoft sign-in starts at the registered Entra authorization endpoint
+  - Cancel sign-in and confirm notes remain inaccessible
+  - Sign in with the demo admin credentials
+  - Sign out and confirm the sign-in screen returns
+run: npx vitest run tests/auth-flow.functional.test.ts
