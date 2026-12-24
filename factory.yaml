@@ -1,0 +1,10 @@
+version: 1
+setup:
+  - npm install
+checks:
+  - name: production build
+    run: npm run build
+    kind: unit
+  - name: persistence tests
+    run: npm test
+    kind: integration
