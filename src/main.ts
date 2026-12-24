@@ -2,11 +2,13 @@ import { db, type Note, type Reminder } from './db';
 import './style.css';
 
 type View = 'notes' | 'reminders';
+type AuthState = 'signed-out' | 'admin' | 'entra';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let notes: Note[] = [];
 let reminders: Reminder[] = [];
 let view: View = 'notes';
 let selectedNoteId: string | null = null;
+let authState: AuthState = 'signed-out';
 const alerted = new Set<string>();
 
 const icon = (name: string) => {
@@ -38,6 +40,10 @@ function initials(title: string): string {
 }
 
 function render(): void {
+  if (authState === 'signed-out') {
+    renderSignIn();
+    return;
+  }
   const selected = notes.find((note) => note.id === selectedNoteId);
   const activeCount = reminders.filter((reminder) => reminder.dueAt > Date.now()).length;
   app.innerHTML = `
@@ -50,11 +56,12 @@ function render(): void {
       </nav>
       <div class="sidebar-bottom">
         <div class="local-badge"><span class="local-dot"></span><span>Stored on this device</span></div>
-        <p>Your notes are private and stay right here in your browser.</p>
+        <p>This is a UI gate for demo access; your notes remain stored on this device.</p>
+        <button class="text-button sign-out-button" data-action="sign-out">Sign out</button>
       </div>
     </aside>
     <main class="main-area">
-      <header class="topbar"><div class="breadcrumb">My workspace <span>/</span> <strong>${view === 'notes' ? (selected ? 'Note' : 'All notes') : 'Reminders'}</strong></div><div class="topbar-right"><span class="today-label">${dateLabel(Date.now(), { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="avatar">${initials('You')}</span></div></header>
+      <header class="topbar"><div class="breadcrumb">My workspace <span>/</span> <strong>${view === 'notes' ? (selected ? 'Note' : 'All notes') : 'Reminders'}</strong></div><div class="topbar-right"><span class="today-label">${dateLabel(Date.now(), { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="avatar">${initials(authState === 'admin' ? 'Admin' : 'Entra')}</span></div></header>
       <div class="page-content">
         ${view === 'notes' ? (selected ? renderNoteDetail(selected) : renderNotes()) : renderReminders()}
       </div>
@@ -63,6 +70,26 @@ function render(): void {
     <div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>
   `;
   bindEvents();
+}
+
+function renderSignIn(): void {
+  app.innerHTML = `<main class="sign-in-shell"><section class="sign-in-card"><div class="brand sign-in-brand"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></div><h1>Sign in</h1><p>Use Microsoft Entra, or the demo admin login.</p><form id="sign-in-form" class="sign-in-form"><label><span>Username</span><input name="username" autocomplete="username" placeholder="admin or email" required></label><label><span>Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label><div class="sign-in-actions"><button class="primary-button" type="submit">Sign in</button><button class="secondary-button" type="button" data-action="entra-sign-in">Continue with Microsoft Entra</button></div></form><p class="auth-disclaimer">This gate only controls app access. Notes stay on this device.</p></section></main><div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>`;
+  app.querySelector<HTMLFormElement>('#sign-in-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget as HTMLFormElement);
+    if (isAdminCredentials(String(form.get('username') ?? ''), String(form.get('password') ?? ''))) {
+      authState = 'admin';
+      toast('Signed in as admin.');
+      render();
+      return;
+    }
+    toast('Invalid username or password.');
+  });
+  app.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')?.addEventListener('click', () => {
+    authState = 'entra';
+    toast('Signed in with Microsoft Entra.');
+    render();
+  });
 }
 
 function renderNotes(): string {
@@ -126,8 +153,19 @@ function bindEvents(): void {
   });
 }
 
+function isAdminCredentials(username: string, password: string): boolean {
+  return username === 'admin' && password === 'admin';
+}
+
 function handleAction(button: HTMLButtonElement): void {
   const { action, id, noteId } = button.dataset;
+  if (action === 'sign-out') {
+    authState = 'signed-out';
+    selectedNoteId = null;
+    toast('Signed out.');
+    render();
+    return;
+  }
   if (action === 'new-note') openNoteEditor();
   if (action === 'edit-note') openNoteEditor(notes.find((note) => note.id === id));
   if (action === 'open-note') {

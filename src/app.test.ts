@@ -57,7 +57,7 @@ function submitDialog(): void {
 async function startApp(): Promise<void> {
   vi.resetModules();
   await import('./main');
-  await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('#sign-in-form')).not.toBeNull());
 }
 
 beforeAll(async () => {
@@ -100,8 +100,38 @@ afterAll(() => {
   delete (window as Window & { Notification?: unknown }).Notification;
 });
 
+describe('authentication and app access', () => {
+  it('accepts only the admin/admin credentials', async () => {
+    const form = document.querySelector<HTMLFormElement>('#sign-in-form')!;
+    (form.querySelector('[name="username"]') as HTMLInputElement).value = 'admin';
+    (form.querySelector('[name="password"]') as HTMLInputElement).value = 'admin';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
+
+    document.querySelector('[data-action="sign-out"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('.sign-in-card h1')).not.toBeNull());
+
+    const secondForm = document.querySelector<HTMLFormElement>('#sign-in-form')!;
+    (secondForm.querySelector('[name="username"]') as HTMLInputElement).value = 'other';
+    (secondForm.querySelector('[name="password"]') as HTMLInputElement).value = 'wrong';
+    secondForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Invalid username or password'));
+    expect(document.querySelector('.page-heading h1')).toBeNull();
+  });
+
+  it('allows Microsoft Entra sign-in to reach the app', async () => {
+    document.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
+  });
+});
+
 describe('notes and reminders in the app', () => {
   it('supports note and reminder lifecycles, preserves associations on note deletion, and reloads saved data', async () => {
+    const form = document.querySelector<HTMLFormElement>('#sign-in-form')!;
+    (form.querySelector('[name="username"]') as HTMLInputElement).value = 'admin';
+    (form.querySelector('[name="password"]') as HTMLInputElement).value = 'admin';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
     buttonContaining('New note').click();
     (document.querySelector('#note-title') as HTMLInputElement).value = 'Weekend plans';
     (document.querySelector('#note-content') as HTMLTextAreaElement).value = 'Visit the farmers market';
@@ -165,6 +195,11 @@ describe('notes and reminders in the app', () => {
     for (const id of intervalIds) window.clearInterval(id);
     intervalIds = [];
     await startApp();
+    const reauth = document.querySelector<HTMLFormElement>('#sign-in-form')!;
+    (reauth.querySelector('[name="username"]') as HTMLInputElement).value = 'admin';
+    (reauth.querySelector('[name="password"]') as HTMLInputElement).value = 'admin';
+    reauth.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('[data-view="reminders"]')!.click();
     expect(document.body.textContent).toContain('Bring a tote bag');
     expect(document.body.textContent).toContain('Pack sunscreen');
@@ -172,6 +207,11 @@ describe('notes and reminders in the app', () => {
   });
 
   it('alerts in the app when due, uses browser notifications when allowed, and keeps the fallback when denied', async () => {
+    const form = document.querySelector<HTMLFormElement>('#sign-in-form')!;
+    (form.querySelector('[name="username"]') as HTMLInputElement).value = 'admin';
+    (form.querySelector('[name="password"]') as HTMLInputElement).value = 'admin';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('[data-view="reminders"]')!.click();
     BrowserNotificationMock.requestPermission = vi.fn(async () => {
       BrowserNotificationMock.permission = 'granted';
