@@ -1,0 +1,8 @@
+name: People can sign in before using notes and reminders
+part: Sign-in
+type: regression
+steps:
+  - Open a notes or reminders route without signing in
+  - Sign in with the demo admin credentials
+  - Open the note editor and navigate to reminders
+run: npx vitest run tests/auth-gate.integration.test.ts
