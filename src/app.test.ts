@@ -119,9 +119,10 @@ describe('authentication and app access', () => {
     expect(document.querySelector('.page-heading h1')).toBeNull();
   });
 
-  it('allows Microsoft Entra sign-in to reach the app', async () => {
+  it('does not grant access when Microsoft Entra is not configured', async () => {
     document.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('.page-heading h1')).not.toBeNull());
+    await vi.waitFor(() => expect(document.body.textContent).toContain('VITE_ENTRA_CLIENT_ID'));
+    expect(document.querySelector('.page-heading h1')).toBeNull();
   });
 });
 

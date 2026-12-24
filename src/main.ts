@@ -1,5 +1,6 @@
 import { db, type Note, type Reminder } from './db';
 import { adminGateAccepts } from './auth/admin-gate';
+import { entraConfigured, initializeEntra, signInWithEntra, signOutFromEntra } from './auth/entra';
 import './style.css';
 
 type View = 'notes' | 'reminders';
@@ -11,6 +12,7 @@ let reminders: Reminder[] = [];
 let view: View = 'notes';
 let selectedNoteId: string | null = null;
 let authState: AuthState = 'signed-out';
+let entraUserName = '';
 const alerted = new Set<string>();
 
 const icon = (name: string) => {
@@ -63,7 +65,7 @@ function render(): void {
       </div>
     </aside>
     <main class="main-area">
-      <header class="topbar"><div class="breadcrumb">My workspace <span>/</span> <strong>${view === 'notes' ? (selected ? 'Note' : 'All notes') : 'Reminders'}</strong></div><div class="topbar-right"><span class="today-label">${dateLabel(Date.now(), { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="avatar">${initials(authState === 'admin' ? 'Admin' : 'Entra')}</span></div></header>
+      <header class="topbar"><div class="breadcrumb">My workspace <span>/</span> <strong>${view === 'notes' ? (selected ? 'Note' : 'All notes') : 'Reminders'}</strong></div><div class="topbar-right"><span class="today-label">${dateLabel(Date.now(), { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="avatar">${initials(authState === 'admin' ? 'Admin' : entraUserName || 'Entra')}</span></div></header>
       <div class="page-content">
         ${view === 'notes' ? (selected ? renderNoteDetail(selected) : renderNotes()) : renderReminders()}
       </div>
@@ -75,7 +77,7 @@ function render(): void {
 }
 
 function renderSignIn(): void {
-  app.innerHTML = `<main class="sign-in-shell"><section class="sign-in-card"><div class="brand sign-in-brand"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></div><h1>Sign in</h1><p>Use Microsoft Entra, or the demo admin login.</p><form id="sign-in-form" class="sign-in-form"><label><span>Username</span><input name="username" autocomplete="username" placeholder="admin or email" required></label><label><span>Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label><div class="sign-in-actions"><button class="primary-button" type="submit">Sign in</button><button class="secondary-button" type="button" data-action="entra-sign-in">Continue with Microsoft Entra</button></div></form><p class="auth-disclaimer">This gate only controls app access. Notes stay on this device.</p></section></main><div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>`;
+  app.innerHTML = `<main class="sign-in-shell"><section class="sign-in-card"><div class="brand sign-in-brand"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></div><h1>Sign in</h1><p>Use your Microsoft work or school account, or the demo admin login.</p><form id="sign-in-form" class="sign-in-form"><label><span>Username</span><input name="username" autocomplete="username" placeholder="admin" required></label><label><span>Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label><div class="sign-in-actions"><button class="primary-button" type="submit">Sign in</button><button class="secondary-button" type="button" data-action="entra-sign-in">${entraConfigured ? 'Continue with Microsoft Entra' : 'Microsoft Entra sign-in (configure first)'}</button></div></form><p class="auth-disclaimer">This demo gate only controls app access; notes remain stored on this device and are not protected by sign-in.</p></section></main><div id="toast-region" class="toast-region" aria-live="assertive" aria-atomic="true"></div>`;
   app.querySelector<HTMLFormElement>('#sign-in-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget as HTMLFormElement);
@@ -87,10 +89,12 @@ function renderSignIn(): void {
     }
     toast('Invalid username or password.');
   });
-  app.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')?.addEventListener('click', () => {
-    authState = 'entra';
-    toast('Signed in with Microsoft Entra.');
-    render();
+  app.querySelector<HTMLButtonElement>('[data-action="entra-sign-in"]')?.addEventListener('click', async () => {
+    try {
+      await signInWithEntra();
+    } catch (error) {
+      showError(error);
+    }
   });
 }
 
@@ -161,10 +165,15 @@ function signInAsAdmin(): void {
 }
 
 function signOut(): void {
+  const wasEntra = authState === 'entra';
   authState = 'signed-out';
+  entraUserName = '';
   selectedNoteId = null;
   render();
   toast('Signed out.');
+  if (wasEntra) {
+    void signOutFromEntra().catch(showError);
+  }
 }
 
 Object.assign(window, {
@@ -292,6 +301,16 @@ function checkDueReminders(): void {
   }
 }
 
-void refresh().then(() => {
+void initializeEntra().then((account) => {
+  if (account) {
+    authState = 'entra';
+    entraUserName = account.name ?? account.username;
+  }
+  return refresh();
+}).catch(async (error: unknown) => {
+  authState = 'signed-out';
+  await refresh();
+  showError(error);
+}).then(() => {
   window.setInterval(checkDueReminders, 1000);
-}).catch(showError);
+});
